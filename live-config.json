@@ -33,11 +33,11 @@
   },
   "exit": {
     "stopLossPct": 0.18,
-    "takeProfitPct": 0.55,
+    "takeProfitPct": 1.0,
     "trailingActivatePct": 0.18,
     "trailingDistancePct": 0.08,
     "liquidityDropRugPct": 0.50,
-    "stagnantMinutes": 15,
+    "stagnantMinutes": 30,
     "stagnantMinVolume5mUsd": 1500,
     "stagnantMaxMovePct": 0.04,
     "maxHoldMinutes": 45,
