@@ -1,0 +1,8 @@
+live-state.json
+live-data.js
+report.md
+report.json
+trader.log
+trader-err.log
+.env
+node_modules/

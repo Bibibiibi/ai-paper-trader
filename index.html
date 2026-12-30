@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>鏈上新項目即時模擬盤戰情室（100 USD）</title>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --card: #151f32;
+      --card2: #1c2942;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --green: #22c55e;
+      --red: #ef4444;
+      --amber: #f59e0b;
+      --accent: #38bdf8;
+      --border: #293957;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: "Segoe UI", "Microsoft JhengHei", sans-serif; background: var(--bg); color: var(--text); padding: 20px; }
+    .wrap { max-width: 1240px; margin: 0 auto; }
+    .top { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; margin-bottom: 16px; }
+    h1 { margin: 0 0 6px; font-size: 22px; display: flex; align-items: center; gap: 10px; }
+    .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--green); box-shadow: 0 0 10px var(--green); display: inline-block; }
+    .sub { color: var(--muted); font-size: 13px; }
+    .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(185px, 1fr)); gap: 12px; margin-bottom: 16px; }
+    .kpi { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 14px; }
+    .kpi .label { color: var(--muted); font-size: 12px; margin-bottom: 6px; }
+    .kpi .val { font-size: 22px; font-weight: 700; }
+    .pos { color: var(--green); }
+    .neg { color: var(--red); }
+    .warn { color: var(--amber); }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+    .card h2 { margin: 0 0 12px; font-size: 16px; display: flex; justify-content: space-between; align-items: center; }
+    .chart-wrap { position: relative; }
+    canvas { width: 100%; height: 245px; display: block; background: #080d1a; border-radius: 8px; cursor: crosshair; }
+    .chart-tip {
+      position: absolute;
+      pointer-events: none;
+      display: none;
+      background: rgba(15, 23, 42, 0.95);
+      border: 1px solid #38bdf8;
+      border-radius: 8px;
+      padding: 8px 11px;
+      font-size: 12px;
+      line-height: 1.55;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+      white-space: nowrap;
+      z-index: 10;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { border-bottom: 1px solid var(--border); padding: 9px 7px; text-align: left; vertical-align: middle; }
+    th { color: var(--muted); font-weight: 600; font-size: 12px; }
+    .tag { display: inline-block; padding: 2px 7px; border-radius: 6px; font-size: 11px; font-weight: 700; background: var(--card2); border: 1px solid var(--border); }
+    .tag.sol { color: #a855f7; border-color: #6b21a8; }
+    .tag.base { color: #38bdf8; border-color: #0369a1; }
+    .tag.bsc { color: #facc15; border-color: #a16207; }
+    a.btn { color: var(--accent); text-decoration: none; margin-right: 8px; font-weight: 600; }
+    a.btn:hover { text-decoration: underline; }
+    .empty { color: var(--muted); font-size: 13px; padding: 10px 0; }
+    .footer { color: var(--muted); font-size: 12px; margin-top: 8px; line-height: 1.6; }
+    code { background: var(--card2); padding: 2px 6px; border-radius: 4px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="top">
+      <div>
+        <h1><span class="dot"></span>鏈上新項目／熱門幣 即時模擬盤戰情室</h1>
+        <div class="sub" id="subtitle">正在讀取本機即時狀態...</div>
+      </div>
+      <div class="sub" id="refreshInfo">每 1 秒自動同步本機數據</div>
+    </div>
+
+    <div class="kpis" id="kpis"></div>
+
+    <div class="card">
+      <h2><span id="curveTitle">總淨值曲線（實時扣除手續費與動態滑價）</span><span class="sub" id="curveRange"></span></h2>
+      <div class="chart-wrap">
+        <canvas id="equityCanvas"></canvas>
+        <div class="chart-tip" id="chartTip"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2><span>目前持倉（即時盯盤中）</span><span class="sub" id="openCount"></span></h2>
+      <div id="openWrap"></div>
+    </div>
+
+    <div class="card">
+      <h2><span>Solana 聰明錢錢包即時監控（跟單雷達）</span><span class="sub" id="smCount"></span></h2>
+      <div id="smWallets" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;"></div>
+      <div id="smWrap"></div>
+    </div>
+
+    <div class="card">
+      <h2><span>最新鏈上掃描雷達（Solana / Base / BSC 新池與熱門池評分）</span><span class="sub">自動過濾主流幣、低流動性與疑似貔貅盤</span></h2>
+      <div id="candWrap"></div>
+    </div>
+
+    <div class="card">
+      <h2><span>歷史已平倉紀錄</span><span class="sub" id="closedCount"></span></h2>
+      <div id="closedWrap"></div>
+    </div>
+
+    <div class="footer">
+      調整參數請編輯同資料夾的 <code>live-config.json</code>（修改後下一輪掃描會自動生效，不需重開）。若重開機後想繼續跑，雙擊 <code>start-live.bat</code> 即可。
+    </div>
+  </div>
+
+  <script>
+    function chainTag(net) {
+      const cls = net === 'solana' ? 'sol' : net === 'base' ? 'base' : 'bsc';
+      const label = net === 'solana' ? 'SOL' : net.toUpperCase();
+      return `<span class="tag ${cls}">${label}</span>`;
+    }
+
+    function fmtTime(iso) {
+      if (!iso) return '-';
+      const d = new Date(iso);
+      return d.toLocaleTimeString('zh-TW', { hour12: false });
+    }
+
+    function fmtPrice(p) {
+      if (!p) return '$0';
+      if (p >= 1) return '$' + p.toFixed(4);
+      if (p >= 0.001) return '$' + p.toFixed(6);
+      return '$' + p.toExponential(3);
+    }
+
+    let chartState = { points: [], startVal: 100, hoverIdx: null, eventsByIdx: new Map() };
+
+    function fmtShortTime(iso) {
+      if (!iso) return '';
+      const d = new Date(iso);
+      return d.toLocaleTimeString('zh-TW', { hour12: false, hour: '2-digit', minute: '2-digit' });
+    }
+
+    function mapTradeEvents(points, state) {
+      const byIdx = new Map();
+      if (!points || !points.length || !state) return byIdx;
+      const times = points.map(p => new Date(p.time).getTime());
+      const findNearestIdx = (iso) => {
+        if (!iso) return -1;
+        const target = new Date(iso).getTime();
+        let bestIdx = 0;
+        let bestDiff = Math.abs(times[0] - target);
+        for (let i = 1; i < times.length; i++) {
+          const d = Math.abs(times[i] - target);
+          if (d < bestDiff) { bestDiff = d; bestIdx = i; }
+        }
+        return bestIdx;
+      };
+      const addEvent = (idx, ev) => {
+        if (idx < 0) return;
+        if (!byIdx.has(idx)) byIdx.set(idx, []);
+        byIdx.get(idx).push(ev);
+      };
+
+      (state.openPositions || []).forEach(p => {
+        addEvent(findNearestIdx(p.entryTime), { type: 'buy', symbol: p.symbol, time: p.entryTime, detail: `買進 ${p.symbol} ($${p.investedUsd.toFixed(0)})` });
+      });
+      (state.closedTrades || []).forEach(t => {
+        addEvent(findNearestIdx(t.entryTime), { type: 'buy', symbol: t.symbol, time: t.entryTime, detail: `買進 ${t.symbol} ($${t.investedUsd.toFixed(0)})` });
+        const sign = t.pnlUsd >= 0 ? '+' : '';
+        addEvent(findNearestIdx(t.exitTime), { type: 'sell', symbol: t.symbol, pnlUsd: t.pnlUsd, time: t.exitTime, detail: `賣出 ${t.symbol} (${sign}$${t.pnlUsd.toFixed(2)})` });
+      });
+      return byIdx;
+    }
+
+    function drawEquity(points, startVal, hoverIdx = chartState.hoverIdx, eventsByIdx = chartState.eventsByIdx) {
+      chartState.points = points || [];
+      chartState.startVal = startVal;
+      chartState.eventsByIdx = eventsByIdx || new Map();
+      const canvas = document.getElementById('equityCanvas');
+      const ctx = canvas.getContext('2d');
+      const cssW = canvas.clientWidth || 800;
+      const cssH = canvas.clientHeight || 245;
+      const dpr = Math.min(window.devicePixelRatio || 2, 2);
+      canvas.width = Math.round(cssW * dpr);
+      canvas.height = Math.round(cssH * dpr);
+      ctx.save();
+      ctx.scale(dpr, dpr);
+      ctx.clearRect(0, 0, cssW, cssH);
+      if (!points || !points.length) { ctx.restore(); return; }
+
+      const padL = 56;
+      const padR = 16;
+      const padT = 16;
+      const padB = 54;
+      const plotW = Math.max(10, cssW - padL - padR);
+      const plotH = Math.max(10, cssH - padT - padB);
+
+      const vals = points.map(p => p.equity);
+      const rawMin = Math.min(startVal, ...vals);
+      const rawMax = Math.max(startVal, ...vals);
+      const margin = Math.max(0.5, (rawMax - rawMin) * 0.12);
+      const min = rawMin - margin;
+      const max = rawMax + margin;
+      const span = Math.max(0.5, max - min);
+
+      const xFor = i => points.length === 1 ? padL + plotW / 2 : padL + (i / (points.length - 1)) * plotW;
+      const yFor = v => padT + plotH - ((v - min) / span) * plotH;
+
+      // Horizontal grid & Y-axis labels
+      ctx.font = '11px "Segoe UI", "Microsoft JhengHei", sans-serif';
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+      const yTicks = [max, (max + min) / 2, min];
+      yTicks.forEach(v => {
+        const y = yFor(v);
+        ctx.strokeStyle = 'rgba(41, 57, 87, 0.45)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(padL, y);
+        ctx.lineTo(padL + plotW, y);
+        ctx.stroke();
+        ctx.fillStyle = '#94a3b8';
+        ctx.fillText('$' + v.toFixed(1), padL - 8, y);
+      });
+
+      // $100 Baseline
+      const baseY = yFor(startVal);
+      ctx.strokeStyle = '#475569';
+      ctx.setLineDash([5, 5]);
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(padL, baseY);
+      ctx.lineTo(padL + plotW, baseY);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // X-axis time labels (up to 6 evenly spaced ticks)
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      ctx.fillStyle = '#94a3b8';
+      const tickCount = Math.min(6, points.length);
+      for (let t = 0; t < tickCount; t++) {
+        const idx = tickCount === 1 ? 0 : Math.round((t / (tickCount - 1)) * (points.length - 1));
+        const x = xFor(idx);
+        ctx.strokeStyle = 'rgba(41, 57, 87, 0.35)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(x, padT);
+        ctx.lineTo(x, padT + plotH);
+        ctx.stroke();
+        ctx.fillText(fmtShortTime(points[idx].time), x, padT + plotH + 6);
+      }
+
+      // Line + soft gradient fill
+      const last = vals[vals.length - 1];
+      const lineColor = last >= startVal ? '#22c55e' : '#ef4444';
+      const grad = ctx.createLinearGradient(0, padT, 0, padT + plotH);
+      grad.addColorStop(0, last >= startVal ? 'rgba(34, 197, 94, 0.22)' : 'rgba(239, 68, 68, 0.22)');
+      grad.addColorStop(1, 'rgba(8, 13, 26, 0.0)');
+
+      ctx.beginPath();
+      points.forEach((p, i) => {
+        const x = xFor(i);
+        const y = yFor(p.equity);
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.lineTo(xFor(points.length - 1), padT + plotH);
+      ctx.lineTo(xFor(0), padT + plotH);
+      ctx.closePath();
+      ctx.fillStyle = grad;
+      ctx.fill();
+
+      ctx.strokeStyle = lineColor;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      points.forEach((p, i) => {
+        const x = xFor(i);
+        const y = yFor(p.equity);
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+
+      // Buy / Sell markers on curve + coin labels below X-axis
+      const sortedEventIdxs = Array.from(chartState.eventsByIdx.keys()).sort((a, b) => a - b);
+      let lastLabelRight = -999;
+      ctx.font = 'bold 10px "Segoe UI", "Microsoft JhengHei", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+
+      sortedEventIdxs.forEach(idx => {
+        const evs = chartState.eventsByIdx.get(idx);
+        if (!evs || !evs.length) return;
+        const x = xFor(idx);
+        const y = yFor(points[idx].equity);
+        const buys = evs.filter(e => e.type === 'buy');
+        const sells = evs.filter(e => e.type === 'sell');
+
+        if (buys.length) {
+          ctx.fillStyle = '#38bdf8';
+          ctx.beginPath();
+          ctx.moveTo(x, y + 4);
+          ctx.lineTo(x - 4.5, y + 11);
+          ctx.lineTo(x + 4.5, y + 11);
+          ctx.closePath();
+          ctx.fill();
+
+          const labelText = '買:' + buys.map(b => b.symbol.slice(0, 6)).join('/');
+          const textW = ctx.measureText(labelText).width;
+          if (x - textW / 2 > lastLabelRight + 6 && x - textW / 2 >= padL - 10 && x + textW / 2 <= cssW - 4) {
+            ctx.fillStyle = '#38bdf8';
+            ctx.fillText(labelText, x, padT + plotH + 24);
+            lastLabelRight = x + textW / 2;
+          }
+        }
+        if (sells.length) {
+          ctx.fillStyle = '#f59e0b';
+          ctx.beginPath();
+          ctx.moveTo(x, y - 4);
+          ctx.lineTo(x - 4, y - 10);
+          ctx.lineTo(x + 4, y - 10);
+          ctx.closePath();
+          ctx.fill();
+        }
+      });
+
+      // Hover crosshair & point highlight
+      if (hoverIdx !== null && hoverIdx >= 0 && hoverIdx < points.length) {
+        const p = points[hoverIdx];
+        const hx = xFor(hoverIdx);
+        const hy = yFor(p.equity);
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.65)';
+        ctx.setLineDash([3, 3]);
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(hx, padT);
+        ctx.lineTo(hx, padT + plotH);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.beginPath();
+        ctx.arc(hx, hy, 5, 0, Math.PI * 2);
+        ctx.fillStyle = p.equity >= startVal ? '#22c55e' : '#ef4444';
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = '#f8fafc';
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    (function bindChartHover() {
+      const canvas = document.getElementById('equityCanvas');
+      const tip = document.getElementById('chartTip');
+      canvas.addEventListener('mousemove', (e) => {
+        const { points, startVal, eventsByIdx } = chartState;
+        if (!points.length) return;
+        const rect = canvas.getBoundingClientRect();
+        const relX = e.clientX - rect.left;
+        const padL = 56;
+        const padR = 16;
+        const plotW = Math.max(10, rect.width - padL - padR);
+        const ratio = Math.max(0, Math.min(1, (relX - padL) / plotW));
+        const idx = points.length === 1 ? 0 : Math.round(ratio * (points.length - 1));
+        chartState.hoverIdx = idx;
+        drawEquity(points, startVal, idx, eventsByIdx);
+
+        const p = points[idx];
+        const diff = p.equity - startVal;
+        const pct = (diff / startVal) * 100;
+        const isPos = diff >= 0;
+        const sign = isPos ? '+' : '';
+        const label = isPos ? '賺' : '虧';
+        const colorCls = isPos ? 'pos' : 'neg';
+
+        // Collect nearby buy/sell events within +-1 point so hovering near a marker shows exact coin
+        const nearEvents = [];
+        for (let k = Math.max(0, idx - 1); k <= Math.min(points.length - 1, idx + 1); k++) {
+          const evs = eventsByIdx.get(k);
+          if (evs) nearEvents.push(...evs);
+        }
+        const evHtml = nearEvents.length
+          ? `<div style="margin-top:4px;padding-top:4px;border-top:1px solid #334155;color:#38bdf8">${nearEvents.map(ev => ev.detail).join('<br/>')}</div>`
+          : '';
+
+        tip.innerHTML = `
+          <div>時間：<b>${fmtTime(p.time)}</b></div>
+          <div>總淨值：<b>$${p.equity.toFixed(2)} USD</b></div>
+          <div>累計損益：<b class="${colorCls}">${label} ${sign}$${diff.toFixed(2)} (${sign}${pct.toFixed(2)}%)</b></div>
+          ${evHtml}
+        `;
+        tip.style.display = 'block';
+
+        const tipW = tip.offsetWidth || 185;
+        const tipH = tip.offsetHeight || 80;
+        let left = relX + 14;
+        if (left + tipW > rect.width - 8) left = relX - tipW - 14;
+        let top = Math.max(8, Math.min(rect.height - tipH - 8, (e.clientY - rect.top) - tipH / 2));
+        tip.style.left = Math.max(8, left) + 'px';
+        tip.style.top = top + 'px';
+      });
+
+      canvas.addEventListener('mouseleave', () => {
+        chartState.hoverIdx = null;
+        tip.style.display = 'none';
+        drawEquity(chartState.points, chartState.startVal, null, chartState.eventsByIdx);
+      });
+
+      window.addEventListener('resize', () => {
+        drawEquity(chartState.points, chartState.startVal, chartState.hoverIdx, chartState.eventsByIdx);
+      });
+    })();
+
+    function render() {
+      const payload = window.LIVE_TRADER_DATA;
+      if (!payload) return;
+      const { config, state } = payload;
+
+      const dp = state.dynamicPlan || { tradeSizeUsd: config.tradeSizeUsd, copyTradeSizeUsd: config.smartMoney?.copyTradeSizeUsd || config.tradeSizeUsd, maxOpenPositions: config.maxOpenPositions, tradePct: 12, copyPct: 16 };
+      document.getElementById('subtitle').textContent =
+        `監控鏈：${config.networks.map(n => n.toUpperCase()).join(' / ')}｜每 ${config.scanIntervalSec} 秒掃描｜動態複利倉位：單筆 $${dp.tradeSizeUsd}（淨值 ${dp.tradePct || 12}%）、聰明錢跟單 $${dp.copyTradeSizeUsd}（${dp.copyPct || 16}%）、動態上限 ${dp.maxOpenPositions} 倉｜已跑 ${state.scanCount} 輪（最後更新：${fmtTime(state.lastScanAt)}）`;
+
+      const eq = state.totalEquity ?? state.startingCapital;
+      const ret = state.totalReturnPct ?? 0;
+      const wins = state.closedTrades.filter(t => t.pnlUsd > 0).length;
+      const winRate = state.closedTrades.length ? ((wins / state.closedTrades.length) * 100).toFixed(1) + '%' : '尚無平倉';
+      const unreal = state.openPositions.reduce((s, p) => s + (p.unrealizedPnlUsd || 0), 0);
+
+      document.getElementById('curveTitle').textContent = `總淨值曲線（初始 $${Number(state.startingCapital).toFixed(2)} USD，實時扣除手續費與動態滑價）`;
+      const slipPaid = state.totalSlippagePaid || 0;
+      document.getElementById('kpis').innerHTML = `
+        <div class="kpi"><div class="label">目前總淨值 (USD)</div><div class="val ${ret >= 0 ? 'pos' : 'neg'}">$${eq.toFixed(2)} (${ret >= 0 ? '+' : ''}${ret.toFixed(2)}%)</div></div>
+        <div class="kpi"><div class="label">可用現金 (USD)</div><div class="val">$${state.cash.toFixed(2)}</div></div>
+        <div class="kpi"><div class="label">持倉未實現損益 (已扣費/滑價)</div><div class="val ${unreal >= 0 ? 'pos' : 'neg'}">${unreal >= 0 ? '+' : ''}$${unreal.toFixed(2)}</div></div>
+        <div class="kpi"><div class="label">已實現總損益</div><div class="val ${state.realizedPnl >= 0 ? 'pos' : 'neg'}">${state.realizedPnl >= 0 ? '+' : ''}$${state.realizedPnl.toFixed(2)}</div></div>
+        <div class="kpi"><div class="label">已平倉勝率 / 筆數</div><div class="val">${winRate} <span class="sub">(${state.closedTrades.length} 筆)</span></div></div>
+        <div class="kpi"><div class="label">實時累計手續費 / 滑價</div><div class="val warn">$${state.totalFeesPaid.toFixed(2)} <span class="sub">/ 滑價 $${slipPaid.toFixed(2)}</span></div></div>
+      `;
+
+      const eventsByIdx = mapTradeEvents(state.equityHistory, state);
+      drawEquity(state.equityHistory, state.startingCapital, chartState.hoverIdx, eventsByIdx);
+      document.getElementById('curveRange').textContent = `共 ${state.equityHistory.length} 個紀錄點`;
+
+      // Open positions
+      document.getElementById('openCount').textContent = `${state.openPositions.length} / ${dp.maxOpenPositions} 倉（依淨值自動縮放：單筆 $${dp.tradeSizeUsd}）`;
+      if (!state.openPositions.length) {
+        document.getElementById('openWrap').innerHTML = '<div class="empty">目前尚無持倉，正在等待評分達標的鏈上新項目...</div>';
+      } else {
+        const rows = state.openPositions.map(p => `
+          <tr>
+            <td>${chainTag(p.network)} <b>${p.symbol}</b> <span class="sub">(${p.dexId})</span></td>
+            <td>${fmtTime(p.entryTime)} <span class="sub">(${p.heldMinutes}分)</span></td>
+            <td>$${p.investedUsd.toFixed(2)}</td>
+            <td>${fmtPrice(p.entryPriceUsd)} → ${fmtPrice(p.currentPriceUsd)}</td>
+            <td class="${p.unrealizedPnlUsd >= 0 ? 'pos' : 'neg'}"><b>${p.unrealizedPnlUsd >= 0 ? '+' : ''}$${p.unrealizedPnlUsd.toFixed(2)} (${p.unrealizedPnlPct >= 0 ? '+' : ''}${p.unrealizedPnlPct.toFixed(2)}%)</b></td>
+            <td>$${Math.round(p.currentLiquidityUsd).toLocaleString()}</td>
+            <td>${p.entryReason}</td>
+            <td><a class="btn" href="${p.gmgnUrl}" target="_blank">GMGN</a><a class="btn" href="${p.dexScreenerUrl}" target="_blank">圖表</a></td>
+          </tr>
+        `).join('');
+        document.getElementById('openWrap').innerHTML = `<table><thead><tr><th>代幣</th><th>進場時間</th><th>投入</th><th>進場 → 現價</th><th>未實現損益 (含費)</th><th>池子流動性</th><th>進場評分理由</th><th>連結</th></tr></thead><tbody>${rows}</tbody></table>`;
+      }
+
+      // Smart Money Tracker
+      const smCfg = config.smartMoney || { wallets: [] };
+      document.getElementById('smCount').textContent = `監聽中：${(smCfg.wallets || []).length} 個 Solana 錢包（動態跟單單筆 $${dp.copyTradeSizeUsd}）`;
+      document.getElementById('smWallets').innerHTML = (smCfg.wallets || []).map(w =>
+        `<a class="tag sol" style="text-decoration:none" href="https://gmgn.ai/sol/address/${w.address}" target="_blank" title="${w.address}">${w.label}</a>`
+      ).join('');
+      const smEvents = state.smartMoneyEvents || [];
+      if (!smEvents.length) {
+        document.getElementById('smWrap').innerHTML = '<div class="empty">正在監聽 7 個聰明錢錢包的鏈上交易，有新買賣會即時顯示在這裡...</div>';
+      } else {
+        const rows = smEvents.slice(0, 15).map(ev => `
+          <tr>
+            <td>${fmtTime(ev.time)}</td>
+            <td><a class="btn" href="${ev.gmgnWalletUrl}" target="_blank">${ev.walletLabel}</a></td>
+            <td class="${ev.action === 'BUY' ? 'pos' : 'neg'}"><b>${ev.action === 'BUY' ? '買進 BUY' : '賣出 SELL'}</b></td>
+            <td><b>${ev.symbol}</b> <span class="sub">${ev.mint.slice(0, 6)}...${ev.mint.slice(-4)}</span></td>
+            <td>${ev.amountDelta > 0 ? '+' : ''}${Number(ev.amountDelta).toLocaleString()}</td>
+            <td class="${ev.statusNote.includes('已跟單') || ev.statusNote.includes('已跟隨') ? 'pos' : 'sub'}">${ev.statusNote}</td>
+            <td><a class="btn" href="${ev.gmgnTokenUrl}" target="_blank">GMGN</a></td>
+          </tr>
+        `).join('');
+        document.getElementById('smWrap').innerHTML = `<table><thead><tr><th>時間</th><th>聰明錢錢包</th><th>動作</th><th>代幣</th><th>數量變化</th><th>系統動作</th><th>連結</th></tr></thead><tbody>${rows}</tbody></table>`;
+      }
+
+      // Candidates
+      if (!state.latestCandidates || !state.latestCandidates.length) {
+        document.getElementById('candWrap').innerHTML = '<div class="empty">尚無掃描資料</div>';
+      } else {
+        const rows = state.latestCandidates.slice(0, 15).map(c => `
+          <tr>
+            <td>${chainTag(c.network)} <b>${c.symbol}</b> <span class="tag">${c.sourceTag}</span></td>
+            <td><b class="${c.eligible ? 'pos' : ''}">${c.score}</b></td>
+            <td>${fmtPrice(c.priceUsd)}</td>
+            <td class="${c.m5Change >= 0 ? 'pos' : 'neg'}">${c.m5Change >= 0 ? '+' : ''}${c.m5Change.toFixed(1)}%</td>
+            <td>$${Math.round(c.vol5m).toLocaleString()}</td>
+            <td>$${Math.round(c.liquidityUsd).toLocaleString()}</td>
+            <td>${c.buys5m} 買 / ${c.sells5m} 賣 (${c.buySellRatio5m})</td>
+            <td>${c.unique15m} 人</td>
+            <td class="${c.eligible ? 'pos' : 'sub'}">${c.note}</td>
+            <td><a class="btn" href="${c.gmgnUrl}" target="_blank">GMGN</a><a class="btn" href="${c.dexScreenerUrl}" target="_blank">圖表</a></td>
+          </tr>
+        `).join('');
+        document.getElementById('candWrap').innerHTML = `<table><thead><tr><th>代幣</th><th>評分</th><th>現價</th><th>5m 漲跌</th><th>5m 量</th><th>流動性</th><th>5m 買賣單</th><th>15m 錢包數</th><th>篩選狀態／原因</th><th>連結</th></tr></thead><tbody>${rows}</tbody></table>`;
+      }
+
+      // Closed trades
+      document.getElementById('closedCount').textContent = `共 ${state.closedTrades.length} 筆`;
+      if (!state.closedTrades.length) {
+        document.getElementById('closedWrap').innerHTML = '<div class="empty">目前還沒有已平倉的交易，等持倉觸發停利／移動停利／停損後會自動記錄在這裡。</div>';
+      } else {
+        const rows = state.closedTrades.slice(0, 30).map(t => `
+          <tr>
+            <td>${chainTag(t.network)} <b>${t.symbol}</b></td>
+            <td>${fmtTime(t.entryTime)} → ${fmtTime(t.exitTime)} (${t.heldMinutes}分)</td>
+            <td>$${t.investedUsd.toFixed(2)}</td>
+            <td class="${t.pnlUsd >= 0 ? 'pos' : 'neg'}"><b>${t.pnlUsd >= 0 ? '+' : ''}$${t.pnlUsd.toFixed(2)} (${t.pnlPct >= 0 ? '+' : ''}${t.pnlPct.toFixed(2)}%)</b></td>
+            <td>${t.exitReason}</td>
+            <td><a class="btn" href="${t.gmgnUrl}" target="_blank">GMGN</a><a class="btn" href="${t.dexScreenerUrl}" target="_blank">圖表</a></td>
+          </tr>
+        `).join('');
+        document.getElementById('closedWrap').innerHTML = `<table><thead><tr><th>代幣</th><th>進出場時間</th><th>投入</th><th>淨損益</th><th>出場原因</th><th>連結</th></tr></thead><tbody>${rows}</tbody></table>`;
+      }
+    }
+
+    function reloadDataScript() {
+      const old = document.getElementById('liveDataScript');
+      if (old) old.remove();
+      const s = document.createElement('script');
+      s.id = 'liveDataScript';
+      s.src = 'live-data.js?t=' + Date.now();
+      s.onload = render;
+      document.body.appendChild(s);
+    }
+
+    reloadDataScript();
+    setInterval(reloadDataScript, 1000);
+  </script>
+</body>
+</html>
